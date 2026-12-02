@@ -1,0 +1,13 @@
+/dist/
+/bin/
+/obj/
+*.exe
+*.zip
+*.pdb
+*.log
+*.csv
+*.user
+.vs/
+bark-url.txt
+watch-device.txt
+/logs/
