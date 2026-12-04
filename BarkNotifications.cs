@@ -19,7 +19,7 @@ namespace AutoBlack
         private const string DefaultGroup = "AutoBlack";
         private const string RegistryPath = @"HKEY_CURRENT_USER\Software\AutoBlack";
         private const string GroupSetting = "BarkGroup";
-        private const string IconUrl = "https://raw.githubusercontent.com/" + UpdateLauncher.Project + "/main/assets/autoblack.png";
+        private const string IconDirectory = "https://raw.githubusercontent.com/EvanStrange27/bark-icon/main/icons/";
         private readonly HttpClient client;
         private readonly RunLog log;
         private readonly Uri pushUrl;
@@ -70,7 +70,7 @@ namespace AutoBlack
                 { "body", "时间：" + localTime + (black ? "\n黑屏原因：" : "\n亮屏方式：") + reason },
                 { "group", group },
                 { "level", black || reason == WatchSession.NearbyRestoreReason ? "passive" : "active" },
-                { "icon", IconUrl }
+                { "icon", IconDirectory + (black ? "autoblack.png" : "autoblack-on.png") }
             };
         }
 

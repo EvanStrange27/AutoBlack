@@ -39,9 +39,10 @@ namespace AutoBlack
                 try
                 {
                     using (Bitmap image = LoadImage(imagePath))
-                    using (Icon icon = LoadTrayIcon(iconPath))
-                    using (var app = new OverlayApplication(idleSeconds, image, previewSeconds, sunshineLogPath, icon,
-                        watchPresence, watchProbe))
+                    using (Icon displayOnIcon = LoadTrayIcon(iconPath, "DisplayOn.ico"))
+                    using (Icon blackIcon = LoadTrayIcon(null, "AutoBlack.ico"))
+                    using (var app = new OverlayApplication(idleSeconds, image, previewSeconds, sunshineLogPath,
+                        displayOnIcon, blackIcon, watchPresence, watchProbe))
                     {
                         Application.Run(app);
                     }
@@ -62,13 +63,13 @@ namespace AutoBlack
                 return new Bitmap(image);
         }
 
-        private static Icon LoadTrayIcon(string path)
+        private static Icon LoadTrayIcon(string path, string resourceName)
         {
             Size size = SystemInformation.SmallIconSize;
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 return new Icon(path, size);
 
-            using (Stream resource = typeof(Program).Assembly.GetManifestResourceStream("AutoBlack.ico"))
+            using (Stream resource = typeof(Program).Assembly.GetManifestResourceStream(resourceName))
                 return resource == null ? (Icon)SystemIcons.Application.Clone() : new Icon(resource, size);
         }
     }
@@ -89,6 +90,7 @@ namespace AutoBlack
         private readonly LocalInput input;
         private readonly ContextMenuStrip menu;
         private readonly NotifyIcon tray;
+        private readonly Icon displayOnIcon, blackIcon;
         private readonly SunshineSessionLog sunshine;
         private WatchSession watch;
         private readonly BarkNotifications bark;
@@ -99,14 +101,17 @@ namespace AutoBlack
         private bool wasStreaming;
         private bool sunshineEnabled;
         private bool sunshineCover;
+        private bool watchPollFailed;
         private bool disposed;
 
-        internal OverlayApplication(int idleSeconds, Bitmap image, int previewSeconds, string sunshineLogPath, Icon icon,
-            bool watchPresence, bool watchProbe)
+        internal OverlayApplication(int idleSeconds, Bitmap image, int previewSeconds, string sunshineLogPath,
+            Icon displayOnIcon, Icon blackIcon, bool watchPresence, bool watchProbe)
         {
             this.idleSeconds = idleSeconds;
             this.image = image;
             this.previewSeconds = previewSeconds;
+            this.displayOnIcon = displayOnIcon;
+            this.blackIcon = blackIcon;
 
             if (previewSeconds == 0 && !watchProbe)
             {
@@ -172,7 +177,7 @@ namespace AutoBlack
                     menu.Items.Add("退出", null, (sender, args) => ExitThread());
                     tray = new NotifyIcon
                     {
-                        Icon = icon,
+                        Icon = displayOnIcon,
                         Text = watchProbe ? "AutoBlack · Apple Watch 扫描" :
                             watch != null ? "AutoBlack · Apple Watch" :
                             sunshine == null ? "AutoBlack" : "AutoBlack · Sunshine",
@@ -330,12 +335,16 @@ namespace AutoBlack
             }
 
             string sunshineRestoreReason = null;
+            bool streamCoverEnded = false;
             if (sunshineEnabled)
             {
                 bool clientConnected;
                 bool streaming = sunshine.Read(out clientConnected);
                 if (!streaming)
+                {
+                    streamCoverEnded = sunshineCover;
                     sunshineCover = false;
+                }
                 else if (!wasStreaming || clientConnected)
                 {
                     sunshineCover = true;
@@ -356,11 +365,19 @@ namespace AutoBlack
                 string restoreReason;
                 try
                 {
-                    coverReason = watch.Poll(out restoreReason);
+                    coverReason = watch.Poll(streamCoverEnded, out restoreReason);
+                    watchPollFailed = false;
                 }
                 catch (Exception error)
                 {
-                    log.Write("错误", "Apple Watch 检测出错（" + error.GetType().Name + "）");
+                    if (!watchPollFailed)
+                        log.Write("错误", "Apple Watch 检测出错（" + error.GetType().Name + "）");
+                    watchPollFailed = true;
+                    if (sunshineCover || watch.WaitingForNearby)
+                    {
+                        ApplyCover(watch.WaitingForNearby ? WatchSession.WaitingForNearbyReason : null, null);
+                        return;
+                    }
                     RestoreDisplay("Apple Watch 检测出错");
                     ExitThread();
                     MessageBox.Show(error.Message, "AutoBlack", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -375,7 +392,7 @@ namespace AutoBlack
                 if (layoutChanged && covers.Count > 0)
                 {
                     layoutChanged = false;
-                    ShowCoversOrReport(PreviewCoverReason, true);
+                    ShowCoversOrReport(PreviewCoverReason);
                 }
                 return;
             }
@@ -389,16 +406,17 @@ namespace AutoBlack
         {
             bool rebuild = layoutChanged;
             layoutChanged = false;
-            if (editingThresholds || (coverReason == null && !sunshineCover))
+            bool showThresholds = editingThresholds && !sunshineCover && (watch == null || !watch.WaitingForNearby);
+            if (showThresholds || (coverReason == null && !sunshineCover))
             {
-                RestoreDisplay(editingThresholds ? "正在调整手表信号阈值" : restoreReason ?? "自动遮罩已解除");
+                RestoreDisplay(showThresholds ? "正在调整手表信号阈值" : restoreReason ?? "自动遮罩已解除");
                 return;
             }
             if (covers.Count > 0 && !rebuild)
                 return;
             if (sunshineCover)
                 coverReason = coverReason == null ? StreamingCoverReason : coverReason + "；" + StreamingCoverReason;
-            ShowCoversOrReport(coverReason, rebuild);
+            ShowCoversOrReport(coverReason);
         }
 
         private void OnActivity(string source)
@@ -425,12 +443,10 @@ namespace AutoBlack
             RestoreDisplay(source);
         }
 
-        private void ShowCoversOrReport(string reason, bool rebuild)
+        private void ShowCoversOrReport(string reason)
         {
             try
             {
-                if (rebuild)
-                    HideCovers();
                 ShowCovers(reason);
             }
             catch (Win32Exception error)
@@ -444,26 +460,29 @@ namespace AutoBlack
 
         private void ShowCovers(string reason)
         {
-            if (covers.Count > 0)
-                return;
-
+            var replacements = new List<CoverWindow>();
             try
             {
                 foreach (Screen screen in Screen.AllScreens)
                 {
                     var cover = new CoverWindow(screen.Bounds, image);
-                    covers.Add(cover);
+                    replacements.Add(cover);
                     cover.ExcludeFromCapture();
                 }
 
-                foreach (CoverWindow cover in covers)
+                foreach (CoverWindow cover in replacements)
                     cover.Show();
             }
             catch
             {
-                HideCovers();
+                foreach (CoverWindow cover in replacements)
+                    cover.Dispose();
                 throw;
             }
+            // Sunshine can restore the monitor layout as it disconnects. Keep the old
+            // windows visible until all replacement covers are on screen.
+            HideCovers();
+            covers.AddRange(replacements);
             if (!coveredFor.IsRunning && covers.Count > 0)
             {
                 coveredFor.Restart();
@@ -491,6 +510,8 @@ namespace AutoBlack
 
         private void RecordDisplay(bool black, string reason)
         {
+            if (tray != null)
+                tray.Icon = black ? blackIcon : displayOnIcon;
             DateTimeOffset time = DateTimeOffset.Now;
             string detail = black ? reason : string.Format(CultureInfo.InvariantCulture,
                 "{0}（黑屏持续 {1:0.0} 秒）", reason, coveredFor.Elapsed.TotalSeconds);

@@ -14,6 +14,7 @@ namespace AutoBlack
     internal sealed class WatchSession : IDisposable
     {
         internal const string NearbyRestoreReason = "Apple Watch 靠近";
+        internal const string WaitingForNearbyReason = "Sunshine 串流结束，等待确认 Apple Watch 靠近";
         private const uint Continuous = 0x80000000;
         private const uint DisplayRequired = 0x00000002;
         private readonly string deviceFile;
@@ -37,6 +38,7 @@ namespace AutoBlack
         private static extern uint SetThreadExecutionState(uint flags);
 
         internal WatchBluetooth.Snapshot LastReading { get; private set; }
+        internal bool WaitingForNearby { get; private set; }
 
         internal WatchSession(bool probe, ToolStripItemCollection items, RunLog log)
         {
@@ -61,15 +63,17 @@ namespace AutoBlack
             }
         }
 
-        internal string Poll(out string restoreReason)
+        internal string Poll(bool streamCoverEnded, out string restoreReason)
         {
             restoreReason = null;
+            if (streamCoverEnded)
+                WaitingForNearby = true;
+            WatchBluetooth.Snapshot reading = bluetooth.Poll(streamCoverEnded);
             TimeSpan now = clock.Elapsed;
             if (pairing != null && (now >= pairingDeadline ||
                 pairing.AdvertisementStatus == GattServiceProviderAdvertisementStatus.Aborted))
                 StopPairing();
 
-            WatchBluetooth.Snapshot reading = bluetooth.Poll();
             if (!probe && (LastReading == null || LastReading.Status != reading.Status))
             {
                 string sample = reading.SampleTime.HasValue ? string.Format(CultureInfo.InvariantCulture,
@@ -95,9 +99,13 @@ namespace AutoBlack
             if (probe)
                 return null;
 
-            bool keepDisplayOn = reading.KeepDisplayOn || pairing != null;
+            if (reading.IsNearby)
+                WaitingForNearby = false;
+            bool keepDisplayOn = !WaitingForNearby && (reading.KeepDisplayOn || pairing != null);
             if (displayOn != keepDisplayOn && SetThreadExecutionState(Continuous | (keepDisplayOn ? DisplayRequired : 0)) != 0)
                 displayOn = keepDisplayOn;
+            if (WaitingForNearby)
+                return reading.CoverReason ?? WaitingForNearbyReason;
             string coverReason = pairing == null ? reading.CoverReason : null;
             if (coverReason == null)
                 restoreReason = pairing != null ? "开始 Apple Watch 配对" :
@@ -108,6 +116,7 @@ namespace AutoBlack
 
         internal void Restore()
         {
+            WaitingForNearby = false;
             bluetooth.Restore();
         }
 

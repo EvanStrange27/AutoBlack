@@ -54,10 +54,12 @@ namespace AutoBlack
                 new[] { DeviceAddress }).AsTask(token);
         }
 
-        internal Snapshot Poll()
+        internal Snapshot Poll(bool recheckNearby)
         {
             lock (gate)
             {
+                if (recheckNearby)
+                    presence.RecheckNearby();
                 TimeSpan now = clock.Elapsed;
                 if (now - lastPoll > TimeSpan.FromSeconds(5))
                 {
@@ -107,8 +109,7 @@ namespace AutoBlack
                         presence.CoverReason != null ? "手表已离开" :
                         presence.ShouldKeepDisplayOn ? "已手动恢复，等待手表回来" : "等待手表靠近";
                 }
-                return new Snapshot(status, presence.CoverReason, presence.ShouldKeepDisplayOn,
-                    packets, applePackets, watchPackets, addressChanges, presence.LastSignal, lastSample);
+                return new Snapshot(status, presence, packets, applePackets, watchPackets, addressChanges, lastSample);
             }
         }
 
@@ -304,21 +305,23 @@ namespace AutoBlack
             internal readonly string Status;
             internal readonly string CoverReason;
             internal readonly bool KeepDisplayOn;
+            internal readonly bool IsNearby;
             internal readonly long Packets, ApplePackets, WatchPackets, AddressChanges;
             internal readonly short? Signal;
             internal readonly DateTimeOffset? SampleTime;
 
-            internal Snapshot(string status, string coverReason, bool keepDisplayOn, long packets, long applePackets,
-                long watchPackets, long addressChanges, short? signal, DateTimeOffset? sampleTime)
+            internal Snapshot(string status, WatchPresence presence, long packets, long applePackets,
+                long watchPackets, long addressChanges, DateTimeOffset? sampleTime)
             {
                 Status = status;
-                CoverReason = coverReason;
-                KeepDisplayOn = keepDisplayOn;
+                CoverReason = presence.CoverReason;
+                KeepDisplayOn = presence.ShouldKeepDisplayOn;
+                IsNearby = presence.Distance == WatchDistance.Near;
                 Packets = packets;
                 ApplePackets = applePackets;
                 WatchPackets = watchPackets;
                 AddressChanges = addressChanges;
-                Signal = signal;
+                Signal = presence.LastSignal;
                 SampleTime = sampleTime;
             }
         }

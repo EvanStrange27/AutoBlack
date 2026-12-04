@@ -36,6 +36,7 @@ $options = @(
     "/r:$metadata", "/r:$runtimeFacade", "/r:$framework\System.Runtime.WindowsRuntime.dll"
     "/r:$framework\System.Runtime.InteropServices.WindowsRuntime.dll"
     "/out:$output", "/win32icon:$icon", "/resource:$icon,AutoBlack.ico"
+    "/resource:$(Join-Path $PSScriptRoot 'assets\display-on.ico'),DisplayOn.ico"
     "/resource:$(Join-Path $PSScriptRoot 'Update-AutoBlack.ps1'),Update-AutoBlack.ps1"
     "/resource:$(Join-Path $PSScriptRoot 'LICENSE'),LICENSE"
     "/resource:$(Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md'),THIRD_PARTY_NOTICES.md"

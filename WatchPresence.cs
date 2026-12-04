@@ -32,6 +32,14 @@ namespace AutoBlack
         internal string CoverReason { get { return manualRestore ? null : awayReason; } }
         internal bool ShouldKeepDisplayOn { get { return Distance == WatchDistance.Near || manualRestore; } }
 
+        internal void RecheckNearby()
+        {
+            nearSince = lastNear = null;
+            if (Distance == WatchDistance.Near)
+                Distance = WatchDistance.Unknown;
+            manualRestore = false;
+        }
+
         internal void SetThresholds(int near, int away, TimeSpan time)
         {
             if (near == nearSignal && away == awaySignal)
