@@ -94,8 +94,9 @@ namespace AutoBlack
         private readonly SunshineSessionLog sunshine;
         private WatchSession watch;
         private readonly BarkNotifications bark;
-        private readonly ToolStripMenuItem watchMenu, manualCover;
-        private string localCoverReason;
+        private readonly ToolStripMenuItem watchMenu;
+        private bool manualCoverRequested;
+        private string idleCoverReason;
         private bool editingThresholds;
         private bool layoutChanged;
         private bool wasStreaming;
@@ -150,12 +151,7 @@ namespace AutoBlack
                         watchMenu = new ToolStripMenuItem("Apple Watch 设置");
                         menu.Items.Add(watchMenu);
                         watchMenu.DropDownItems.Add("信号阈值…", null, (sender, args) => EditThresholds());
-                        manualCover = (ToolStripMenuItem)menu.Items.Add("立即遮罩", null, (sender, args) =>
-                        {
-                            localCoverReason = "托盘菜单「立即遮罩」";
-                            ApplyCover(localCoverReason, null);
-                        });
-                        menu.Items.Add("恢复显示", null, (sender, args) => RestoreManually("托盘菜单恢复显示"));
+                        AddDisplayCommands();
                         if (sunshine != null)
                         {
                             sunshineEnabled = AutoBlackSettings.GetFlag("SunshineAutoCover", true);
@@ -242,6 +238,16 @@ namespace AutoBlack
             menu.Items.Add(item);
         }
 
+        private void AddDisplayCommands()
+        {
+            menu.Items.Add("立即黑屏", null, (sender, args) =>
+            {
+                manualCoverRequested = true;
+                ApplyCover(null, null);
+            });
+            menu.Items.Add("恢复显示", null, (sender, args) => RestoreManually("托盘菜单恢复显示"));
+        }
+
         private void SetWatchEnabled(bool enabled)
         {
             if (enabled && watch == null)
@@ -251,10 +257,10 @@ namespace AutoBlack
                 watch.Dispose();
                 watch = null;
             }
-            manualCover.Visible = !enabled;
             if (tray != null)
                 tray.Text = enabled ? "AutoBlack · Apple Watch" : sunshine == null ? "AutoBlack" : "AutoBlack · Sunshine";
-            RestoreManually("切换 Apple Watch 在场检测");
+            if (!manualCoverRequested)
+                RestoreManually("切换 Apple Watch 在场检测");
         }
 
         private void EditThresholds()
@@ -373,7 +379,7 @@ namespace AutoBlack
                     if (!watchPollFailed)
                         log.Write("错误", "Apple Watch 检测出错（" + error.GetType().Name + "）");
                     watchPollFailed = true;
-                    if (sunshineCover || watch.WaitingForNearby)
+                    if (manualCoverRequested || sunshineCover || watch.WaitingForNearby)
                     {
                         ApplyCover(watch.WaitingForNearby ? WatchSession.WaitingForNearbyReason : null, null);
                         return;
@@ -397,16 +403,19 @@ namespace AutoBlack
                 return;
             }
 
-            if (localCoverReason == null && idleSeconds > 0 && idle.Elapsed.TotalSeconds >= idleSeconds)
-                localCoverReason = "本机无输入已达到 " + idleSeconds + " 秒";
-            ApplyCover(localCoverReason, sunshineRestoreReason);
+            if (idleCoverReason == null && idleSeconds > 0 && idle.Elapsed.TotalSeconds >= idleSeconds)
+                idleCoverReason = "本机无输入已达到 " + idleSeconds + " 秒";
+            ApplyCover(idleCoverReason, sunshineRestoreReason);
         }
 
         private void ApplyCover(string coverReason, string restoreReason)
         {
             bool rebuild = layoutChanged;
             layoutChanged = false;
-            bool showThresholds = editingThresholds && !sunshineCover && (watch == null || !watch.WaitingForNearby);
+            if (manualCoverRequested)
+                coverReason = "托盘菜单「立即黑屏」";
+            bool showThresholds = editingThresholds && !manualCoverRequested && !sunshineCover &&
+                (watch == null || !watch.WaitingForNearby);
             if (showThresholds || (coverReason == null && !sunshineCover))
             {
                 RestoreDisplay(showThresholds ? "正在调整手表信号阈值" : restoreReason ?? "自动遮罩已解除");
@@ -421,7 +430,7 @@ namespace AutoBlack
 
         private void OnActivity(string source)
         {
-            if (watch != null || sunshineCover)
+            if (manualCoverRequested || watch != null || sunshineCover)
                 return;
             idle.Restart();
             if (previewSeconds > 0)
@@ -435,7 +444,8 @@ namespace AutoBlack
 
         private void RestoreManually(string source)
         {
-            localCoverReason = null;
+            manualCoverRequested = false;
+            idleCoverReason = null;
             sunshineCover = false;
             idle.Restart();
             if (watch != null)

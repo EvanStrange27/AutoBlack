@@ -7,7 +7,7 @@ AutoBlack covers each local monitor with a black window while you stream a Windo
 ## Install and update
 
 1. Download the **Windows ZIP** above, extract it to a writable folder, then run **AutoBlack.exe**. The package targets 64-bit Windows 11 with .NET Framework 4.8.1.
-2. The tray shows a gold sun when the desktop is visible and a moon on a dark blue screen when it is covered. Bark notifications use the same icons. Right-click the tray icon to configure AutoBlack. On a physical keyboard, **Ctrl+Alt+Shift+B** restores the display. The tray command **恢复显示** does the same.
+2. The tray shows a gold sun when the desktop is visible and a moon on dark blue when it is covered. Bark notifications use the same icons. Right-click the tray icon and choose **立即黑屏** to cover all local monitors immediately, even with the watch nearby. Choose **恢复显示** or press **Ctrl+Alt+Shift+B** on a physical keyboard to restore the display.
 3. For future releases, choose **检查更新…** (*Check for updates*) in the tray. It shows the available version, asks before installing a newer build and restarts a running copy with its launch arguments. This works with the standalone EXE as well. For a manual update, exit from the tray, then extract the latest ZIP over the program folder.
 
 The repository URL is also enough to install or update from PowerShell. Download the release's updater, then run it. The default destination is the current user's Programs folder. To update a portable copy, add **-InstallDirectory** followed by its folder path.
@@ -27,7 +27,7 @@ The updater selects the latest stable release and checks the downloaded EXE agai
 | --- | --- |
 | Apple Watch proximity | Enable **Apple Watch 在场检测**. Under **Apple Watch 设置**, start the two-minute pairing window, select the PC from the watch's Bluetooth settings, then use **绑定已配对 Apple Watch…** to bind the paired watch. The PC needs BLE scanning and peripheral advertising support for this pairing method. |
 | Moonlight streaming | Enable **Moonlight 串流时自动黑屏**. AutoBlack reads the local Sunshine log and covers the monitors when a client connects. With watch detection enabled, the last disconnect starts a fresh proximity check. The cover stays up until new samples confirm the watch is nearby, including while Bluetooth is unavailable. With watch detection off, local idle and manual covers still apply. |
-| Local idle or manual cover | With watch detection off, the default idle delay is 180 seconds. Choose **立即遮罩** to cover immediately. Use **-IdleSeconds 0** for manual or streaming-only use with watch detection off. |
+| Local idle or manual cover | With watch detection off, the default idle delay is 180 seconds. Local input releases an idle cover. **立即黑屏** is available with watch detection on or off and holds the cover until you explicitly restore the display. Use **-IdleSeconds 0** for manual or streaming-only use with watch detection off. |
 
 Watch detection uses Bluetooth signal strength (RSSI). At the defaults, near readings at or above −62 dBm for two seconds qualify as nearby. Once nearby, weak readings at or below −78 dBm for eight seconds, or twenty seconds without a reading above that threshold, qualify as away. Gaps over five seconds restart a consecutive-sample interval. Adjust both thresholds in **Apple Watch 设置 → 信号阈值…**. While watch detection is active, local keyboard activity does not override the presence decision. [Presence rules](WatchPresence.cs)
 

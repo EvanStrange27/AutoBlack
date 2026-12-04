@@ -15,7 +15,7 @@ namespace AutoBlack
 {
     internal static class UpdateLauncher
     {
-        internal const string Version = "1.1.0";
+        internal const string Version = "1.1.1";
         internal const string Project = "EvanStrange27/AutoBlack";
 
         internal static void Check()
